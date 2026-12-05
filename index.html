@@ -178,6 +178,7 @@ let users = {};       // key -> {name, proposed:{date:true}, unavailable:{}, vot
 let cities = {};      // id -> {name, country, cc, admin1, lat, lon, by, prices:{slotKey:{total, by}}, notes}
 let mode = 'proposed';
 let offset = 0;       // décalage en mois
+let positioned = false; // calendrier déjà placé sur la première entrée ?
 let drag = null;
 let saveTimer = null, saving = false, cityWrites = 0;
 let selSlotKey = null, lastSlotSig = null;
@@ -247,11 +248,20 @@ async function refresh() {
     if (me && busy && mine) users[keyOf(me)] = mine;          // ne pas écraser une modif en cours
     if (me && !users[keyOf(me)]) users[keyOf(me)] = norm({ name: me });
     if (!cityWrites) cities = data.cities || {};
+    if (!positioned) { positioned = true; offset = firstEntryOffset(); }
     render();
   } catch (e) { flash('⚠️ Impossible de charger les données'); }
 }
 
 // ---------- Logique dates ----------
+// Décalage (en mois) vers le mois de la première date saisie (dispo ou pas dispo), à partir d'aujourd'hui
+function firstEntryOffset() {
+  const first = Object.values(users).flatMap(u => [...Object.keys(u.proposed), ...Object.keys(u.unavailable)])
+    .filter(d => d >= TODAY).sort()[0];
+  if (!first) return 0;
+  const [y, m] = first.split('-').map(Number);
+  return (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth());
+}
 function setDay(date, kind, add) {
   const u = myUser(); const other = kind === 'proposed' ? 'unavailable' : 'proposed';
   if (add) { u[kind][date] = true; delete u[other][date]; }
