@@ -22,6 +22,9 @@
   .modes button.active[data-mode=unavailable] { background:#fee2e2; border-color:var(--red); color:#7f1d1d; font-weight:600; }
   #who { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:14px; }
   .chip { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; color:#fff; font-size:12px; font-weight:600; }
+  .chip .del { border:none; background:rgba(255,255,255,.3); color:#fff; border-radius:50%; width:15px; height:15px; padding:0;
+               font-size:12px; line-height:1; display:grid; place-items:center; margin-right:-4px; }
+  .chip .del:hover { background:rgba(0,0,0,.35); }
   .link { border:none; background:none; color:var(--accent); padding:0; text-decoration:underline; }
   .link:hover { background:none; }
 
@@ -162,6 +165,14 @@ async function saveMine() {
   const r = await fetch(`${DB_URL}/${ROOM}/users/${encodeURIComponent(keyOf(me))}.json`, { method: 'PUT', body: JSON.stringify(u) });
   if (!r.ok) throw new Error(r.status);
 }
+async function deleteUser(key) {
+  if (!DB_URL) {
+    const all = JSON.parse(localStorage.getItem('evg-demo') || '{}');
+    delete all[key]; localStorage.setItem('evg-demo', JSON.stringify(all)); return;
+  }
+  const r = await fetch(`${DB_URL}/${ROOM}/users/${encodeURIComponent(key)}.json`, { method: 'DELETE' });
+  if (!r.ok) throw new Error(r.status);
+}
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
@@ -235,12 +246,27 @@ function render() { renderWho(); renderMonths(); renderPoll(); }
 
 function renderWho() {
   const others = Object.values(users).map(u => u.name).filter(n => n !== me);
+  const delChip = n => `<span class="chip" style="background:${colorOf(n)}">${esc(n)}<button class="del" data-del="${esc(n)}" title="Supprimer ${esc(n)}">×</button></span>`;
   $('#who').innerHTML =
     (DB_URL ? '' : '<span class="demo">Mode démo (données locales)</span>') +
-    (me ? `Toi : ${chip(me)} <button class="link" id="changeMe">changer</button>` : '') +
-    (others.length ? ` · Aussi là : ${others.map(chip).join(' ')}` : '');
+    (me ? `Toi : ${delChip(me)} <button class="link" id="changeMe">changer</button>` : '') +
+    (others.length ? ` · Aussi là : ${others.map(delChip).join(' ')}` : '');
   $('#changeMe')?.addEventListener('click', askName);
 }
+
+$('#who').addEventListener('click', async e => {
+  const name = e.target.closest('[data-del]')?.dataset.del; if (!name) return;
+  if (!confirm(`Supprimer ${name} ainsi que toutes ses dates et ses votes ?`)) return;
+  const isMe = name === me;
+  if (isMe) { clearTimeout(saveTimer); saveTimer = null; }
+  try { await deleteUser(keyOf(name)); }
+  catch (err) { return flash('⚠️ Erreur de suppression'); }
+  delete users[keyOf(name)];
+  if (isMe) { me = null; localStorage.removeItem('evg-me'); }
+  flash(`${name} supprimé ✓`);
+  render();
+  if (isMe) askName();
+});
 
 function renderMonths() {
   const el = $('#months'); el.innerHTML = '';
