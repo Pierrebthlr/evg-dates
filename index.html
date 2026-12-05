@@ -60,9 +60,10 @@
   #poll { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
   #poll li { display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; }
   #poll li.lead { border-color:#facc15; background:#fefce8; }
-  #rejected { display:grid; gap:4px; margin-top:12px; }
-  #rejected:empty { display:none; }
-  #rejected > div { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+  #rejected { margin-top:10px; font-size:12px; color:var(--muted); }
+  #rejected summary { cursor:pointer; width:fit-content; }
+  .rej-list { display:grid; gap:4px; margin-top:6px; padding-left:16px; }
+  .rej-list > div { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
   .pdate { font-weight:600; }
   .pdate::first-letter { text-transform:uppercase; }
   .ndays { font-weight:400; color:var(--muted); font-size:13px; }
@@ -136,9 +137,9 @@
 
   <section class="card">
     <h2>🗳️ Sondage des dates</h2>
-    <p class="hint">Les jours proposés, regroupés en créneaux quand ils se suivent. Si une proposition touche un jour où quelqu'un n'est pas dispo, elle est écartée en entier. Vote pour tes préférés (plusieurs votes possibles).</p>
+    <p class="hint">Les jours proposés, regroupés en créneaux quand ils se suivent. Si un créneau contient ou touche (la veille ou le lendemain) un jour où quelqu'un n'est pas dispo, il est écarté en entier. Vote pour tes préférés (plusieurs votes possibles).</p>
     <ol id="poll"></ol>
-    <div id="rejected" class="pmeta"></div>
+    <details id="rejected" hidden><summary></summary><div class="rej-list"></div></details>
   </section>
 
   <section class="card">
@@ -295,31 +296,28 @@ function runsOf(dates) {
   }
   return runs;
 }
-// Propositions = jours consécutifs proposés par une même personne.
-// Une proposition qui touche un seul jour où quelqu'un n'est pas dispo est écartée en entier
-// (pas de morceaux restants : ven→lun avec sam+dim bloqués ne donne ni ven ni lun).
+// Créneaux = tous les jours proposés (toutes personnes confondues), fusionnés quand ils se suivent.
+// Un créneau qui contient un jour « pas dispo », ou qui en touche un (veille du 1er jour / lendemain
+// du dernier), est écarté en entier : ven→lun avec sam+dim bloqués ne laisse ni ven ni lun,
+// et un lundi proposé seul après un dimanche bloqué est écarté aussi.
 function analyzeProposals() {
   const all = Object.values(users);
   const blockers = {};   // date -> [noms "pas dispo"]
   for (const u of all) for (const d of Object.keys(u.unavailable)) (blockers[d] ??= []).push(u.name);
-  const okBy = {};       // date -> [noms dont la proposition est valide]
-  const rejected = {};   // "début_fin" -> {days, by:[], blockedBy:[]}
-  for (const u of all) for (const run of runsOf(Object.keys(u.proposed).filter(d => d >= TODAY))) {
-    const hit = run.filter(d => blockers[d]);
-    if (!hit.length) { for (const d of run) (okBy[d] ??= []).push(u.name); continue; }
-    const r = (rejected[`${run[0]}_${run.at(-1)}`] ??= { days: run, by: [], blockedBy: [] });
-    r.by.push(u.name);
-    for (const n of hit.flatMap(d => blockers[d])) if (!r.blockedBy.includes(n)) r.blockedBy.push(n);
+  const proposed = new Set(all.flatMap(u => Object.keys(u.proposed)).filter(d => d >= TODAY));
+  const slots = [], rejected = [];
+  for (const days of runsOf(proposed)) {
+    const by = all.filter(u => days.some(d => u.proposed[d])).map(u => u.name);
+    const touched = [addDays(days[0], -1), ...days, addDays(days.at(-1), 1)].filter(d => blockers[d]);
+    if (!touched.length) { slots.push({ days, by }); continue; }
+    rejected.push({ days, by, blockedBy: [...new Set(touched.flatMap(d => blockers[d]))] });
   }
-  return { okBy, rejected: Object.values(rejected).sort((a, b) => a.days[0].localeCompare(b.days[0])) };
+  return { slots, rejected };
 }
-// Créneaux = jours des propositions valides, les jours consécutifs (toutes personnes confondues) fusionnés
 function candidates() {
   const all = Object.values(users);
-  const { okBy } = analyzeProposals();
-  return runsOf(Object.keys(okBy)).map(days => ({
-    days, start: days[0], end: days.at(-1),
-    by: all.filter(u => days.some(d => okBy[d].includes(u.name))).map(u => u.name),
+  return analyzeProposals().slots.map(({ days, by }) => ({
+    days, start: days[0], end: days.at(-1), by,
     voters: all.filter(u => days.some(d => u.votes[d])).map(u => u.name),
   })).sort((a, b) => b.voters.length - a.voters.length || a.start.localeCompare(b.start));
 }
@@ -537,10 +535,12 @@ function renderPoll() {
   const ol = $('#poll');
   const { rejected } = analyzeProposals();
   const range = days => days.length === 1 ? fmtShort(days[0]) : `${fmtShort(days[0])} → ${fmtShort(days.at(-1))}`;
-  $('#rejected').innerHTML = rejected.length
-    ? '🚫 Propositions écartées (elles touchent un jour où quelqu\'un n\'est pas dispo) :' + rejected.map(r =>
-        `<div>${range(r.days)} · proposé par ${r.by.map(chip).join(' ')} · pas dispo : ${r.blockedBy.map(chip).join(' ')}</div>`).join('')
-    : '';
+  // Replié par défaut ; on ne touche qu'au contenu pour garder l'état ouvert/fermé entre deux rafraîchissements
+  const det = $('#rejected'), n = rejected.length;
+  det.hidden = !n;
+  det.querySelector('summary').textContent = `🚫 ${n} créneau${n > 1 ? 'x' : ''} écarté${n > 1 ? 's' : ''} (contien${n > 1 ? 'nent' : 't'} ou touche${n > 1 ? 'nt' : ''} un jour où quelqu'un n'est pas dispo)`;
+  det.querySelector('.rej-list').innerHTML = rejected.map(r =>
+    `<div>${range(r.days)} · proposé par ${r.by.map(chip).join(' ')} · pas dispo : ${r.blockedBy.map(chip).join(' ')}</div>`).join('');
   if (!list.length) { ol.innerHTML = '<li class="empty">Aucune date candidate pour l\'instant — proposez des jours dans le calendrier !</li>'; return; }
   const nbUsers = Math.max(1, Object.keys(users).length);
   const mine = myUser();
