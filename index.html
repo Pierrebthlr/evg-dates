@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EVG – Choix des dates</title>
+<title>EVG – Dates & destination</title>
 <style>
   :root { --bg:#f6f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --green:#16a34a; --red:#dc2626; --accent:#4f46e5; }
   * { box-sizing:border-box; }
@@ -15,6 +15,7 @@
   main { max-width:1000px; margin:0 auto; padding:16px; display:grid; gap:16px; }
   .card { background:var(--card); border-radius:14px; padding:16px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
   .hint { color:var(--muted); font-size:13px; margin:4px 0 12px; }
+  .sub { color:var(--muted); font-size:12px; font-weight:400; }
   button { font:inherit; cursor:pointer; border:1px solid #d1d5db; background:#fff; border-radius:8px; padding:6px 12px; }
   button:hover { background:#f3f4f6; }
   .toolbar { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; }
@@ -25,7 +26,7 @@
   .chip .del { border:none; background:rgba(255,255,255,.3); color:#fff; border-radius:50%; width:15px; height:15px; padding:0;
                font-size:12px; line-height:1; display:grid; place-items:center; margin-right:-4px; }
   .chip .del:hover { background:rgba(0,0,0,.35); }
-  .link { border:none; background:none; color:var(--accent); padding:0; text-decoration:underline; }
+  .link { border:none; background:none; color:var(--accent); padding:0; text-decoration:underline; font-size:inherit; }
   .link:hover { background:none; }
 
   #months { display:flex; flex-wrap:wrap; gap:24px; justify-content:center; touch-action:none; }
@@ -49,6 +50,7 @@
   .dot { width:15px; height:15px; border-radius:50%; font-size:9px; font-weight:700; color:#fff; display:grid; place-items:center; }
   .dot.no { background:#9ca3af !important; text-decoration:line-through; }
   .legend { display:flex; flex-wrap:wrap; gap:14px; margin-top:14px; font-size:12px; color:var(--muted); }
+  .legend span.mine::before { box-shadow:inset 0 0 0 2px var(--green); }
   .legend span::before { content:""; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-2px; background:var(--sw); }
 
   #poll { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
@@ -63,6 +65,30 @@
   .vote.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   .empty { color:var(--muted); font-style:italic; }
 
+  /* Destination */
+  .search { position:relative; margin-bottom:12px; }
+  .search input { width:100%; padding:10px 12px; font:inherit; border:1px solid #d1d5db; border-radius:10px; }
+  #cityResults { position:absolute; z-index:10; left:0; right:0; top:100%; margin:4px 0 0; padding:4px; list-style:none; background:#fff;
+                 border:1px solid #e5e7eb; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12); }
+  #cityResults li { padding:8px 10px; border-radius:6px; cursor:pointer; }
+  #cityResults li:hover { background:#eef2ff; }
+  .slotpick { display:flex; gap:8px; align-items:center; font-size:13px; margin-bottom:12px; flex-wrap:wrap; }
+  .slotpick select { font:inherit; padding:6px 8px; border-radius:8px; border:1px solid #d1d5db; max-width:100%; }
+  #cities { list-style:none; padding:0; margin:0; display:grid; gap:10px; }
+  .city { border:1px solid #e5e7eb; border-radius:12px; padding:12px; display:grid; gap:8px; }
+  .city.lead { border-color:#facc15; background:#fefce8; }
+  .city.vetoed { opacity:.6; background:#f9fafb; }
+  .chead { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:flex-start; }
+  .cname { font-weight:600; font-size:16px; }
+  .cbtns { display:flex; gap:6px; align-items:center; }
+  .veto.on { background:#fee2e2; border-color:var(--red); color:#7f1d1d; }
+  .del-city { border:none; background:none; color:var(--muted); font-size:20px; line-height:1; padding:0 4px; }
+  .cinfo { font-size:13px; display:flex; flex-wrap:wrap; gap:4px 16px; }
+  .clinks { display:flex; flex-wrap:wrap; gap:6px; }
+  .clinks a { font-size:13px; text-decoration:none; color:var(--text); border:1px solid #e5e7eb; border-radius:999px; padding:4px 10px; background:#fff; }
+  .clinks a:hover { background:#f3f4f6; }
+  .cextra { font-size:13px; display:grid; gap:4px; }
+
   #status { position:fixed; bottom:12px; right:12px; background:#111827; color:#fff; padding:6px 12px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .3s; pointer-events:none; }
   #status.show { opacity:.9; }
   dialog { border:none; border-radius:14px; padding:20px; max-width:340px; width:90%; }
@@ -74,7 +100,7 @@
 </head>
 <body>
 <header>
-  <h1>🎉 EVG — on choisit les dates</h1>
+  <h1>🎉 EVG — dates & destination</h1>
   <div id="who"></div>
 </header>
 
@@ -96,14 +122,25 @@
     <div class="legend">
       <span style="--sw:#86efac">Proposé (+ foncé = + de monde)</span>
       <span style="--sw:repeating-linear-gradient(45deg,#fee2e2 0 3px,#fecaca 3px 6px)">Quelqu'un n'est pas dispo</span>
-      <span style="--sw:#fff;box-shadow:inset 0 0 0 2px #16a34a">Bordure = ton choix</span>
+      <span class="mine">Bordure = ton choix</span>
     </div>
   </section>
 
   <section class="card">
-    <h2>🗳️ Sondage</h2>
+    <h2>🗳️ Sondage des dates</h2>
     <p class="hint">Les jours proposés par au moins une personne, sauf ceux où quelqu'un n'est pas dispo. Les jours consécutifs sont regroupés en un seul créneau. Vote pour tes préférés (plusieurs votes possibles).</p>
     <ol id="poll"></ol>
+  </section>
+
+  <section class="card">
+    <h2>📍 Destination</h2>
+    <p class="hint">Cherche une ville pour la proposer. Vote pour tes préférées, ou mets un veto pour l'écarter. Les infos et les liens sont calculés pour le créneau choisi ci-dessous.</p>
+    <div class="search">
+      <input id="citySearch" placeholder="🔎 Chercher une ville en Europe (ex : Lisbonne, Berlin, Cracovie…)" autocomplete="off">
+      <ul id="cityResults" hidden></ul>
+    </div>
+    <div class="slotpick">📅 Créneau : <select id="slotSel"></select></div>
+    <ul id="cities"></ul>
   </section>
 </main>
 
@@ -123,8 +160,11 @@
 // URL de ta Firebase Realtime Database (laisser vide = mode démo, données en local dans le navigateur)
 const DB_URL = "https://calendar-picker-a6aff-default-rtdb.europe-west1.firebasedatabase.app".replace(/\/+$/, "");   // ex: "https://evg-dates-default-rtdb.europe-west1.firebasedatabase.app"
 const ROOM   = "evg"; // nom du "salon" dans la base
+const NB_PEOPLE = 4;  // nombre de participants à l'EVG (pour les recherches de logement et le prix / pers)
+const HOME = { name: "Paris", cc: "FR", lat: 48.8566, lon: 2.3522 }; // ville de départ (vols, distance, fériés)
 // ====================
 
+const DEMO_KEY = 'evg-demo-room';
 const $ = s => document.querySelector(s);
 const PALETTE = ['#4f46e5','#db2777','#ea580c','#0891b2','#7c3aed','#059669','#ca8a04','#be123c'];
 const keyOf = n => n.trim().replace(/[.#$\[\]\/]/g, '_');
@@ -134,14 +174,17 @@ const now = new Date();
 const TODAY = iso(now.getFullYear(), now.getMonth(), now.getDate());
 
 let me = localStorage.getItem('evg-me');
-let users = {};       // key -> {name, proposed:{date:true}, unavailable:{}, votes:{}}
+let users = {};       // key -> {name, proposed:{date:true}, unavailable:{}, votes:{}, cityVotes:{id:true}, cityVetoes:{}}
+let cities = {};      // id -> {name, country, cc, admin1, lat, lon, by, prices:{slotKey:{total, by}}, notes}
 let mode = 'proposed';
 let offset = 0;       // décalage en mois
 let drag = null;
-let saveTimer = null, saving = false;
+let saveTimer = null, saving = false, cityWrites = 0;
+let selSlotKey = null, lastSlotSig = null;
 
 function norm(u) {
-  return { name: u.name, proposed: u.proposed || {}, unavailable: u.unavailable || {}, votes: u.votes || {} };
+  return { name: u.name, proposed: u.proposed || {}, unavailable: u.unavailable || {}, votes: u.votes || {},
+           cityVotes: u.cityVotes || {}, cityVetoes: u.cityVetoes || {} };
 }
 function colorOf(name) {
   let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -150,29 +193,31 @@ function colorOf(name) {
 const myUser = () => me && users[keyOf(me)];
 
 // ---------- Stockage ----------
-async function loadAll() {
-  if (!DB_URL) return JSON.parse(localStorage.getItem('evg-demo') || '{}');
-  const r = await fetch(`${DB_URL}/${ROOM}/users.json`, { cache: 'no-store' });
+function setIn(obj, parts, value) {
+  let o = obj;
+  for (const p of parts.slice(0, -1)) o = (o[p] ??= {});
+  if (value === null) delete o[parts.at(-1)]; else o[parts.at(-1)] = value;
+}
+async function loadRoom() {
+  if (!DB_URL) return JSON.parse(localStorage.getItem(DEMO_KEY) || '{}');
+  const r = await fetch(`${DB_URL}/${ROOM}.json`, { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status);
   return (await r.json()) || {};
 }
-async function saveMine() {
-  const u = myUser(); if (!u) return;
+// Écrit (ou supprime si value === null) un nœud, ex : dbWrite('cities/c123/notes', 'blabla')
+async function dbWrite(path, value) {
   if (!DB_URL) {
-    const all = JSON.parse(localStorage.getItem('evg-demo') || '{}');
-    all[keyOf(me)] = u; localStorage.setItem('evg-demo', JSON.stringify(all)); return;
+    const room = JSON.parse(localStorage.getItem(DEMO_KEY) || '{}');
+    setIn(room, path.split('/'), value);
+    localStorage.setItem(DEMO_KEY, JSON.stringify(room)); return;
   }
-  const r = await fetch(`${DB_URL}/${ROOM}/users/${encodeURIComponent(keyOf(me))}.json`, { method: 'PUT', body: JSON.stringify(u) });
+  const url = `${DB_URL}/${ROOM}/${path.split('/').map(encodeURIComponent).join('/')}.json`;
+  const r = await fetch(url, value === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify(value) });
   if (!r.ok) throw new Error(r.status);
 }
-async function deleteUser(key) {
-  if (!DB_URL) {
-    const all = JSON.parse(localStorage.getItem('evg-demo') || '{}');
-    delete all[key]; localStorage.setItem('evg-demo', JSON.stringify(all)); return;
-  }
-  const r = await fetch(`${DB_URL}/${ROOM}/users/${encodeURIComponent(key)}.json`, { method: 'DELETE' });
-  if (!r.ok) throw new Error(r.status);
-}
+const saveMine = () => myUser() && dbWrite(`users/${keyOf(me)}`, myUser());
+const deleteUser = key => dbWrite(`users/${key}`, null);
+
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
@@ -182,21 +227,31 @@ function scheduleSave() {
     saving = false;
   }, 400);
 }
+// Modifie une ville localement puis l'enregistre
+async function writeCity(path, value) {
+  setIn(cities, path.split('/'), value);
+  renderCities();
+  cityWrites++;
+  try { await dbWrite(`cities/${path}`, value); flash('Enregistré ✓'); }
+  catch (e) { flash('⚠️ Erreur de sauvegarde'); }
+  finally { cityWrites--; }
+}
 async function refresh() {
   if (drag) return;
   try {
-    const data = await loadAll();
+    const data = await loadRoom();
     const mine = myUser();
     const busy = saveTimer || saving;
     users = {};
-    for (const [k, u] of Object.entries(data)) if (u && u.name) users[k] = norm(u);
+    for (const [k, u] of Object.entries(data.users || {})) if (u && u.name) users[k] = norm(u);
     if (me && busy && mine) users[keyOf(me)] = mine;          // ne pas écraser une modif en cours
     if (me && !users[keyOf(me)]) users[keyOf(me)] = norm({ name: me });
+    if (!cityWrites) cities = data.cities || {};
     render();
   } catch (e) { flash('⚠️ Impossible de charger les données'); }
 }
 
-// ---------- Logique ----------
+// ---------- Logique dates ----------
 function setDay(date, kind, add) {
   const u = myUser(); const other = kind === 'proposed' ? 'unavailable' : 'proposed';
   if (add) { u[kind][date] = true; delete u[other][date]; }
@@ -210,6 +265,7 @@ function dayInfo(date) {
   };
 }
 const addDays = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return iso(x.getFullYear(), x.getMonth(), x.getDate()); };
+const shiftYear = (d, k) => { const [y, m, dd] = d.split('-').map(Number); const x = new Date(y + k, m - 1, dd); return iso(x.getFullYear(), x.getMonth(), x.getDate()); };
 
 // Créneaux = jours candidats (proposés par qqn, bloqués par personne) consécutifs fusionnés
 function candidates() {
@@ -237,12 +293,95 @@ function slotLabel(s) {
                   : s.start.slice(0, 7) !== s.end.slice(0, 7) ? { month: 'long' } : {};
   return `Du ${f(s.start, startOpts)} au ${f(s.end, full)} <span class="ndays">· ${s.days.length} jours</span>`;
 }
+const slotText = s => slotLabel(s).replace(/<[^>]+>/g, '');
+const slotKey = s => `${s.start}_${s.end}`;
+const checkoutOf = s => s.days.length > 1 ? s.end : addDays(s.start, 1);   // ex : ven→dim = 2 nuits
+const nightsOf = s => Math.max(1, s.days.length - 1);
+const currentSlot = () => { const l = candidates(); return l.find(s => slotKey(s) === selSlotKey) || l[0] || null; };
+
+// ---------- Infos villes (API gratuites, sans clé) ----------
+const infoCache = new Map();
+function cached(key, fn) {
+  let e = infoCache.get(key);
+  if (!e) {
+    e = { st: 'loading' }; infoCache.set(key, e);
+    fn().then(d => { e.st = 'ok'; e.data = d; }, () => { e.st = 'err'; }).finally(renderCities);
+  }
+  return e;
+}
+async function fetchJSON(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json();
+}
+// Météo habituelle : moyenne des 3 dernières années aux mêmes dates (Open-Meteo archive)
+async function fetchClimate(c, slot) {
+  const j = await fetchJSON(`https://archive-api.open-meteo.com/v1/archive?latitude=${c.lat}&longitude=${c.lon}` +
+    `&start_date=${shiftYear(slot.start, -3)}&end_date=${shiftYear(slot.end, -1)}` +
+    `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`);
+  const mds = new Set(slot.days.map(d => d.slice(5)));
+  let tx = 0, tn = 0, rain = 0, n = 0;
+  j.daily.time.forEach((t, i) => {
+    const a = j.daily.temperature_2m_max[i], b = j.daily.temperature_2m_min[i], p = j.daily.precipitation_sum[i];
+    if (!mds.has(t.slice(5)) || a == null || b == null) return;
+    tx += a; tn += b; rain += p >= 1 ? 1 : 0; n++;
+  });
+  if (!n) throw new Error('no data');
+  return { tmax: Math.round(tx / n), tmin: Math.round(tn / n), rainPct: Math.round(rain / n * 100) };
+}
+function climateHtml(c, slot) {
+  const e = cached(`clim|${c.lat},${c.lon}|${slotKey(slot)}`, () => fetchClimate(c, slot));
+  if (e.st === 'loading') return '<span class="sub">🌤️ météo…</span>';
+  if (e.st === 'err') return '';
+  const { tmax, tmin, rainPct } = e.data;
+  const ico = rainPct >= 50 ? '🌧️' : rainPct >= 25 ? '🌦️' : '☀️';
+  return `<span title="Moyenne des 3 dernières années aux mêmes dates">${ico} D'habitude ${tmax}° / ${tmin}° · pluie ${rainPct}% des jours</span>`;
+}
+// Jours fériés (destination + pays de départ) sur le créneau ± 1 jour (Nager.Date)
+function holidaysHtml(c, slot) {
+  const range = new Set([addDays(slot.start, -1), ...slot.days, addDays(slot.end, 1)]);
+  const years = [...new Set([...range].map(d => d.slice(0, 4)))];
+  const ccs = [...new Set([c.cc, HOME.cc].filter(Boolean).map(x => x.toUpperCase()))];
+  const found = []; let ok = false;
+  for (const cc of ccs) for (const y of years) {
+    const e = cached(`hol|${y}|${cc}`, () => fetchJSON(`https://date.nager.at/api/v3/PublicHolidays/${y}/${cc}`));
+    if (e.st === 'loading') return '<span class="sub">🎌 fériés…</span>';
+    if (e.st !== 'ok') continue;
+    ok = true;
+    for (const h of e.data) if (h.global !== false && range.has(h.date))
+      found.push(`<span title="${esc(h.name)}">${flag(cc)} ${esc(h.localName)} (${fmtShort(h.date)})</span>`);
+  }
+  if (!ok) return '';
+  return found.length ? `<span>🎌 Férié${found.length > 1 ? 's' : ''} : ${found.join(', ')}</span>`
+                      : '<span class="sub">🎌 Pas de jour férié autour</span>';
+}
+// Distance à vol d'oiseau depuis la ville de départ
+function distanceHtml(c) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(c.lat - HOME.lat), dLon = rad(c.lon - HOME.lon);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(HOME.lat)) * Math.cos(rad(c.lat)) * Math.sin(dLon / 2) ** 2;
+  const km = Math.round(2 * R * Math.asin(Math.sqrt(a)) / 10) * 10;
+  return `<span title="À vol d'oiseau">📏 ${km.toLocaleString('fr-FR')} km de ${HOME.name}</span>`;
+}
+function linksHtml(c, slot) {
+  const place = [c.name, c.country].filter(Boolean).join(', ');
+  const a = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
+  const qs = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null)).toString();
+  const ci = slot?.start, co = slot && checkoutOf(slot);
+  const when = slot ? new Date(slot.start + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
+  return [
+    a(`https://www.google.com/travel/flights?${qs({ hl: 'fr', q: `Flights from ${HOME.name} to ${c.name}${slot ? ` on ${ci} through ${co}` : ''}` })}`, '✈️ Vols'),
+    a(`https://www.airbnb.fr/s/${encodeURIComponent(place)}/homes?${qs({ checkin: ci, checkout: co, adults: NB_PEOPLE })}`, '🏠 Airbnb'),
+    a(`https://www.booking.com/searchresults.fr.html?${qs({ ss: place, checkin: ci, checkout: co, group_adults: NB_PEOPLE, no_rooms: 1, group_children: 0 })}`, '🏨 Booking'),
+    a(`https://www.google.com/search?${qs({ q: `événements soirées concerts ${c.name} ${when}`.trim() })}`, '🎉 Événements'),
+  ].join('');
+}
 
 // ---------- Rendu ----------
-const chip = name => `<span class="chip" style="background:${colorOf(name)}">${esc(name)}</span>`;
-const esc = s => s.replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const chip = name => `<span class="chip" style="background:${colorOf(String(name || '?'))}">${esc(name || '?')}</span>`;
+const flag = cc => /^[a-z]{2}$/i.test(cc || '') ? cc.toUpperCase().replace(/./g, ch => String.fromCodePoint(127397 + ch.charCodeAt(0))) : '';
+const fmtShort = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 
-function render() { renderWho(); renderMonths(); renderPoll(); }
+function render() { renderWho(); renderMonths(); renderPoll(); renderSlotSel(); renderCities(); }
 
 function renderWho() {
   const others = Object.values(users).map(u => u.name).filter(n => n !== me);
@@ -323,12 +462,94 @@ function renderPoll() {
   }).join('');
 }
 
+function renderSlotSel() {
+  const list = candidates();
+  const sel = $('#slotSel');
+  const sig = list.map((s, i) => slotKey(s) + (i === 0 && s.voters.length ? '*' : '')).join('|');
+  if (sig !== lastSlotSig) {   // ne reconstruit la liste que si elle a changé
+    lastSlotSig = sig;
+    sel.innerHTML = list.length
+      ? list.map((s, i) => `<option value="${slotKey(s)}">${i === 0 && s.voters.length ? '🏆 ' : ''}${esc(slotText(s))}</option>`).join('')
+      : '<option value="">Aucun créneau pour l\'instant</option>';
+  }
+  const cur = currentSlot();
+  sel.value = cur ? slotKey(cur) : '';
+  sel.disabled = !list.length;
+}
+
+function renderCities() {
+  const ul = $('#cities');
+  const all = Object.values(users);
+  const list = Object.entries(cities).filter(([, c]) => c && c.name).map(([id, c]) => ({
+    ...c, id,
+    voters: all.filter(u => u.cityVotes[id]).map(u => u.name),
+    vetoers: all.filter(u => u.cityVetoes[id]).map(u => u.name),
+  }));
+  if (!list.length) { ul.innerHTML = '<li class="empty">Aucune ville proposée — cherche une ville ci-dessus !</li>'; return; }
+  const active = list.filter(c => !c.vetoers.length)
+    .sort((a, b) => b.voters.length - a.voters.length || a.name.localeCompare(b.name));
+  const vetoed = list.filter(c => c.vetoers.length).sort((a, b) => a.name.localeCompare(b.name));
+  const slot = currentSlot(), mine = myUser(), nb = Math.max(1, all.length);
+  ul.innerHTML = active.map((c, i) => cityCard(c, i === 0 && c.voters.length > 0, slot, mine, nb)).join('')
+               + vetoed.map(c => vetoedCard(c, mine)).join('');
+}
+
+function cityCard(c, lead, slot, mine, nb) {
+  const voted = mine?.cityVotes[c.id];
+  const where = [c.admin1, c.country].filter(Boolean).join(', ');
+  const price = slot && c.prices?.[slotKey(slot)];
+  let priceHtml;
+  if (!slot) priceHtml = '<span class="sub">choisis d\'abord un créneau</span>';
+  else {
+    priceHtml = price
+      ? `<b>~${price.total} € au total</b> <span class="sub">· ${Math.round(price.total / NB_PEOPLE)} €/pers · ${Math.round(price.total / NB_PEOPLE / nightsOf(slot))} €/pers/nuit (noté par ${esc(price.by)})</span>`
+      : '<span class="sub">pas encore de prix pour ce créneau</span>';
+    priceHtml += ` <button class="link" data-cprice="${c.id}">${price ? 'modifier' : 'ajouter un prix'}</button>`;
+  }
+  return `<li class="city ${lead ? 'lead' : ''}">
+    <div class="chead">
+      <div>
+        <div class="cname">${lead ? '🏆 ' : ''}${flag(c.cc)} ${esc(c.name)} <span class="sub">${esc(where)}</span></div>
+        <div class="pmeta">Proposée par ${chip(c.by)}${c.voters.length ? ' · Votes : ' + c.voters.map(chip).join(' ') : ''}</div>
+      </div>
+      <div class="cbtns">
+        <button class="vote ${voted ? 'on' : ''}" data-cvote="${c.id}">${voted ? '✓ Voté' : 'Voter'} (${c.voters.length})</button>
+        <button class="veto" data-cveto="${c.id}" title="Écarter cette ville">⛔ Veto</button>
+        <button class="del-city" data-cdel="${c.id}" title="Supprimer cette ville">×</button>
+      </div>
+    </div>
+    <div class="bar"><div style="width:${c.voters.length / nb * 100}%"></div></div>
+    <div class="cinfo">${distanceHtml(c)}${slot ? climateHtml(c, slot) + holidaysHtml(c, slot) : ''}</div>
+    <div class="clinks">${linksHtml(c, slot)}</div>
+    <div class="cextra">
+      <div>💶 Logement : ${priceHtml}</div>
+      <div>📝 ${c.notes ? esc(c.notes) : '<span class="sub">Pas de notes</span>'} <button class="link" data-cnote="${c.id}">${c.notes ? 'modifier' : 'ajouter une note'}</button></div>
+    </div>
+  </li>`;
+}
+
+function vetoedCard(c, mine) {
+  const myVeto = mine?.cityVetoes[c.id];
+  return `<li class="city vetoed">
+    <div class="chead">
+      <div>
+        <div class="cname">${flag(c.cc)} <s>${esc(c.name)}</s> <span class="sub">${esc(c.country)}</span></div>
+        <div class="pmeta">Écartée par ${c.vetoers.map(chip).join(' ')}</div>
+      </div>
+      <div class="cbtns">
+        ${myVeto ? `<button class="veto on" data-cveto="${c.id}">Retirer mon veto</button>` : ''}
+        <button class="del-city" data-cdel="${c.id}" title="Supprimer cette ville">×</button>
+      </div>
+    </div>
+  </li>`;
+}
+
 function flash(msg) {
   const s = $('#status'); s.textContent = msg; s.classList.add('show');
   clearTimeout(flash.t); flash.t = setTimeout(() => s.classList.remove('show'), 1500);
 }
 
-// ---------- Interactions ----------
+// ---------- Interactions dates ----------
 document.querySelectorAll('.modes button').forEach(b => b.addEventListener('click', () => {
   mode = b.dataset.mode;
   document.querySelectorAll('.modes button').forEach(x => x.classList.toggle('active', x === b));
@@ -370,6 +591,82 @@ $('#poll').addEventListener('click', e => {
   render(); scheduleSave();
 });
 
+// ---------- Interactions destination ----------
+let searchResults = [], searchTimer = null, searchSeq = 0;
+const EU_TZ = /^(Europe\/|Atlantic\/(Canary|Madeira|Azores|Reykjavik|Faroe)$|Asia\/(Nicosia|Famagusta)$)/;
+const fmtPop = p => !p ? '' : p >= 1e6 ? ` · ${(p / 1e6).toFixed(1).replace('.', ',')} M hab.` : ` · ${Math.round(p / 1000)} k hab.`;
+
+function showResults(list, q) {
+  searchResults = list || [];
+  const ul = $('#cityResults');
+  if (!list) { ul.hidden = true; return; }
+  ul.innerHTML = list.length
+    ? list.map((r, i) => `<li data-i="${i}">${flag(r.country_code)} <b>${esc(r.name)}</b> <span class="sub">${esc([r.admin1, r.country].filter(Boolean).join(', '))}${fmtPop(r.population)}</span></li>`).join('')
+    : `<li class="sub">Aucune ville trouvée en Europe pour « ${esc(q)} »</li>`;
+  ul.hidden = false;
+}
+$('#citySearch').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { searchSeq++; return showResults(null); }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    try {
+      const j = await fetchJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=30&language=fr&format=json`);
+      if (seq !== searchSeq) return;
+      showResults((j.results || []).filter(r => EU_TZ.test(r.timezone || '')).slice(0, 8), q);
+    } catch (err) { flash('⚠️ Recherche indisponible'); }
+  }, 250);
+});
+$('#citySearch').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && searchResults[0]) pickCity(searchResults[0]);
+  if (e.key === 'Escape') showResults(null);
+});
+$('#cityResults').addEventListener('click', e => {
+  const li = e.target.closest('[data-i]'); if (li) pickCity(searchResults[+li.dataset.i]);
+});
+document.addEventListener('click', e => { if (!e.target.closest('.search')) showResults(null); });
+
+function pickCity(r) {
+  $('#citySearch').value = ''; showResults(null);
+  if (!me) return askName();
+  const id = 'c' + r.id;
+  if (cities[id]) return flash('Déjà proposée 👍');
+  writeCity(id, { name: r.name, country: r.country || '', cc: r.country_code || '', admin1: r.admin1 || '',
+                  lat: r.latitude, lon: r.longitude, by: me });
+}
+
+$('#slotSel').addEventListener('change', e => { selSlotKey = e.target.value; renderCities(); });
+
+$('#cities').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (!me) return askName();
+  const u = myUser(), d = b.dataset;
+  const id = d.cvote || d.cveto || d.cdel || d.cprice || d.cnote;
+  const c = cities[id]; if (!c) return;
+  if (d.cvote) {
+    if (u.cityVotes[id]) delete u.cityVotes[id]; else u.cityVotes[id] = true;
+    renderCities(); scheduleSave();
+  } else if (d.cveto) {
+    if (u.cityVetoes[id]) delete u.cityVetoes[id]; else { u.cityVetoes[id] = true; delete u.cityVotes[id]; }
+    renderCities(); scheduleSave();
+  } else if (d.cdel) {
+    if (confirm(`Supprimer ${c.name} de la liste (avec ses prix et notes) ?`)) writeCity(id, null);
+  } else if (d.cprice) {
+    const slot = currentSlot(); if (!slot) return;
+    const cur = c.prices?.[slotKey(slot)];
+    const v = prompt(`Prix TOTAL du logement à ${c.name} pour ${NB_PEOPLE} personnes\n${slotText(slot)} (${nightsOf(slot)} nuit${nightsOf(slot) > 1 ? 's' : ''}), en €.\nLaisse vide pour effacer.`, cur?.total ?? '');
+    if (v === null) return;
+    const n = Math.round(parseFloat(v.replace(',', '.').replace(/\s/g, '')));
+    writeCity(`${id}/prices/${slotKey(slot)}`, n > 0 ? { total: n, by: me } : null);
+  } else if (d.cnote) {
+    const v = prompt(`Notes sur ${c.name} (événements repérés, quartiers, bons plans…)`, c.notes || '');
+    if (v === null) return;
+    writeCity(`${id}/notes`, v.trim() || null);
+  }
+});
+
+// ---------- Nom ----------
 function askName() {
   const names = Object.values(users).map(u => u.name);
   $('#existing').innerHTML = names.length
