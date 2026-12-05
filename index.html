@@ -29,13 +29,17 @@
   .link { border:none; background:none; color:var(--accent); padding:0; text-decoration:underline; font-size:inherit; }
   .link:hover { background:none; }
 
-  #months { display:flex; flex-wrap:wrap; gap:24px; justify-content:center; touch-action:none; }
+  #months { display:flex; flex-wrap:wrap; gap:24px; justify-content:center; touch-action:manipulation; }
   .month { flex:1 1 300px; max-width:440px; }
   .grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
   .wd { text-align:center; font-size:12px; color:var(--muted); padding-bottom:2px; }
   .day { aspect-ratio:1; border-radius:8px; background:#f3f4f6; cursor:pointer; user-select:none; -webkit-user-select:none;
          display:flex; flex-direction:column; padding:3px 4px; font-size:13px; position:relative; transition:transform .05s; }
-  .day:hover:not(.past) { transform:scale(1.04); }
+  @media (hover:hover) { .day:hover:not(.past) { transform:scale(1.04); } }
+  .day { -webkit-touch-callout:none; }
+  .day > * { pointer-events:none; }
+  @media (hover:none) { .hint-mouse { display:none; } }
+  @media (hover:hover) { .hint-touch { display:none; } }
   .day.weekend { background:#eef2ff; }
   .day.p1 { background:#dcfce7; }
   .day.p2 { background:#86efac; }
@@ -118,7 +122,7 @@
         <button id="next" aria-label="Mois suivant">›</button>
       </div>
     </div>
-    <p class="hint">Clique ou glisse sur les jours pour les marquer. Re-cliquer sur un jour déjà marqué l'enlève.</p>
+    <p class="hint"><span class="hint-mouse">Clique ou glisse sur les jours pour les marquer.</span><span class="hint-touch">Touche un jour pour le marquer, ou fais un appui long puis glisse pour en marquer plusieurs.</span> Re-toucher un jour déjà marqué l'enlève.</p>
     <div id="months"></div>
     <div class="legend">
       <span style="--sw:#86efac">Proposé (+ foncé = + de monde)</span>
@@ -239,7 +243,7 @@ async function writeCity(path, value) {
   finally { cityWrites--; }
 }
 async function refresh() {
-  if (drag) return;
+  if (drag || touch) return;   // ne pas redessiner le calendrier sous le doigt
   try {
     const data = await loadRoom();
     const mine = myUser();
@@ -462,6 +466,28 @@ $('#who').addEventListener('click', async e => {
   if (isMe) askName();
 });
 
+function dayParts(date, mine) {
+  const wd = new Date(date + 'T12:00').getDay();
+  const { prop, unav } = dayInfo(date);
+  const cls = ['day'];
+  if (wd === 0 || wd === 6 || wd === 5) cls.push('weekend');
+  if (date < TODAY) cls.push('past');
+  if (date === TODAY) cls.push('today');
+  if (unav.length) cls.push('blocked');
+  else if (prop.length) cls.push('p' + Math.min(prop.length, 3));
+  if (mine?.proposed[date]) cls.push('mine-p');
+  if (mine?.unavailable[date]) cls.push('mine-u');
+  const title = [prop.length && 'Proposé : ' + prop.map(u => u.name).join(', '),
+                 unav.length && 'Pas dispo : ' + unav.map(u => u.name).join(', ')].filter(Boolean).join(' · ');
+  const dots = prop.map(u => `<span class="dot" style="background:${colorOf(u.name)}">${esc(u.name[0].toUpperCase())}</span>`).join('')
+             + unav.map(u => `<span class="dot no">${esc(u.name[0].toUpperCase())}</span>`).join('');
+  return { cls: cls.join(' '), title, inner: `<span class="num">${+date.slice(8)}</span><div class="dots">${dots}</div>` };
+}
+// Met à jour une case sans la recréer : sur mobile, recréer la case sous le doigt casse le geste en cours
+function updateCell(cell) {
+  const p = dayParts(cell.dataset.date, myUser());
+  cell.className = p.cls; cell.title = p.title; cell.innerHTML = p.inner;
+}
 function renderMonths() {
   const el = $('#months'); el.innerHTML = '';
   const mine = myUser();
@@ -474,22 +500,8 @@ function renderMonths() {
     html += '<div></div>'.repeat((first.getDay() + 6) % 7);
     const n = new Date(y, m + 1, 0).getDate();
     for (let d = 1; d <= n; d++) {
-      const date = iso(y, m, d);
-      const wd = new Date(y, m, d).getDay();
-      const { prop, unav } = dayInfo(date);
-      const cls = ['day'];
-      if (wd === 0 || wd === 6 || wd === 5) cls.push('weekend');
-      if (date < TODAY) cls.push('past');
-      if (date === TODAY) cls.push('today');
-      if (unav.length) cls.push('blocked');
-      else if (prop.length) cls.push('p' + Math.min(prop.length, 3));
-      if (mine?.proposed[date]) cls.push('mine-p');
-      if (mine?.unavailable[date]) cls.push('mine-u');
-      const title = [prop.length && 'Proposé : ' + prop.map(u => u.name).join(', '),
-                     unav.length && 'Pas dispo : ' + unav.map(u => u.name).join(', ')].filter(Boolean).join(' · ');
-      const dots = prop.map(u => `<span class="dot" style="background:${colorOf(u.name)}">${esc(u.name[0].toUpperCase())}</span>`).join('')
-                 + unav.map(u => `<span class="dot no">${esc(u.name[0].toUpperCase())}</span>`).join('');
-      html += `<div class="${cls.join(' ')}" data-date="${date}" title="${esc(title)}"><span class="num">${d}</span><div class="dots">${dots}</div></div>`;
+      const date = iso(y, m, d), p = dayParts(date, mine);
+      html += `<div class="${p.cls}" data-date="${date}" title="${esc(p.title)}">${p.inner}</div>`;
     }
     box.innerHTML = html + '</div>';
     el.appendChild(box);
@@ -619,24 +631,57 @@ function applyTo(cell) {
   if (!date || date < TODAY || drag.seen.has(date)) return;
   drag.seen.add(date);
   setDay(date, mode, drag.add);
-  renderMonths();
+  updateCell(cell);
 }
+function startDrag(cell) {
+  drag = { add: !myUser()[mode][cell.dataset.date], seen: new Set() };
+  applyTo(cell);
+}
+function endDrag() {
+  if (!drag) return;
+  drag = null; render(); scheduleSave();
+}
+// Tactile : on attend de savoir si c'est un tap, un appui long ou un défilement
+const LONG_PRESS_MS = 400, MOVE_TOLERANCE = 10;
+let touch = null, lastScroll = 0;
+window.addEventListener('scroll', () => { lastScroll = Date.now(); }, { passive: true });
+function cancelTouch() { if (touch) { clearTimeout(touch.timer); touch = null; } }
+
 $('#months').addEventListener('pointerdown', e => {
   const cell = e.target.closest('.day');
   if (!cell || cell.dataset.date < TODAY) return;
-  if (!me) return askName();
-  e.preventDefault();
-  drag = { add: !myUser()[mode][cell.dataset.date], seen: new Set() };
-  applyTo(cell);
+  if (e.pointerType === 'mouse') {           // souris : sélection immédiate, clic-glisser
+    if (!me) return askName();
+    e.preventDefault();
+    return startDrag(cell);
+  }
+  if (Date.now() - lastScroll < 250) return; // doigt posé pour stopper un défilement : on ignore
+  cancelTouch();
+  touch = { id: e.pointerId, x: e.clientX, y: e.clientY, cell };
+  touch.timer = setTimeout(() => {           // appui long : on passe en sélection glissée
+    const c = touch.cell; touch = null;
+    if (!me) return askName();
+    navigator.vibrate?.(15);
+    startDrag(c);
+  }, LONG_PRESS_MS);
 });
 window.addEventListener('pointermove', e => {
+  if (touch && e.pointerId === touch.id && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > MOVE_TOLERANCE) cancelTouch();
   if (!drag) return;
   applyTo(document.elementFromPoint(e.clientX, e.clientY)?.closest('.day'));
 });
-window.addEventListener('pointerup', () => {
-  if (!drag) return;
-  drag = null; render(); scheduleSave();
+window.addEventListener('pointerup', e => {
+  if (touch && e.pointerId === touch.id) {   // tap court sans bouger : marque un seul jour
+    const c = touch.cell; cancelTouch();
+    if (!me) return askName();
+    startDrag(c);
+  }
+  endDrag();
 });
+window.addEventListener('pointercancel', () => { cancelTouch(); endDrag(); });   // le navigateur a pris la main (défilement)
+// Pendant une sélection tactile (après appui long), on bloque le défilement de la page
+$('#months').addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+$('#months').addEventListener('contextmenu', e => { if (e.target.closest('.day')) e.preventDefault(); });
 
 $('#poll').addEventListener('click', e => {
   const b = e.target.closest('[data-vote]'); if (!b) return;
