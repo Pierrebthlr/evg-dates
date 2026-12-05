@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EVG – Choix des dates</title>
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --green:#16a34a; --red:#dc2626; --accent:#4f46e5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:16px 20px; background:var(--card); border-bottom:1px solid #e5e7eb; }
+  h1 { font-size:20px; margin:0; }
+  h2 { margin:0 0 4px; font-size:18px; }
+  h3 { margin:0 0 8px; font-size:15px; text-transform:capitalize; text-align:center; }
+  main { max-width:1000px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  .card { background:var(--card); border-radius:14px; padding:16px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .hint { color:var(--muted); font-size:13px; margin:4px 0 12px; }
+  button { font:inherit; cursor:pointer; border:1px solid #d1d5db; background:#fff; border-radius:8px; padding:6px 12px; }
+  button:hover { background:#f3f4f6; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; }
+  .modes button.active[data-mode=proposed] { background:#dcfce7; border-color:var(--green); color:#14532d; font-weight:600; }
+  .modes button.active[data-mode=unavailable] { background:#fee2e2; border-color:var(--red); color:#7f1d1d; font-weight:600; }
+  #who { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:14px; }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; color:#fff; font-size:12px; font-weight:600; }
+  .link { border:none; background:none; color:var(--accent); padding:0; text-decoration:underline; }
+  .link:hover { background:none; }
+
+  #months { display:flex; flex-wrap:wrap; gap:24px; justify-content:center; touch-action:none; }
+  .month { flex:1 1 300px; max-width:440px; }
+  .grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .wd { text-align:center; font-size:12px; color:var(--muted); padding-bottom:2px; }
+  .day { aspect-ratio:1; border-radius:8px; background:#f3f4f6; cursor:pointer; user-select:none; -webkit-user-select:none;
+         display:flex; flex-direction:column; padding:3px 4px; font-size:13px; position:relative; transition:transform .05s; }
+  .day:hover:not(.past) { transform:scale(1.04); }
+  .day.weekend { background:#eef2ff; }
+  .day.p1 { background:#dcfce7; }
+  .day.p2 { background:#86efac; }
+  .day.p3 { background:#4ade80; }
+  .day.blocked { background:repeating-linear-gradient(45deg,#fee2e2 0 5px,#fecaca 5px 10px); color:#991b1b; }
+  .day.mine-p { box-shadow:inset 0 0 0 2px var(--green); }
+  .day.mine-u { box-shadow:inset 0 0 0 2px var(--red); }
+  .day.past { opacity:.35; cursor:default; }
+  .day.today .num { text-decoration:underline; font-weight:700; }
+  .num { font-weight:500; }
+  .dots { display:flex; flex-wrap:wrap; gap:2px; margin-top:auto; }
+  .dot { width:15px; height:15px; border-radius:50%; font-size:9px; font-weight:700; color:#fff; display:grid; place-items:center; }
+  .dot.no { background:#9ca3af !important; text-decoration:line-through; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; margin-top:14px; font-size:12px; color:var(--muted); }
+  .legend span::before { content:""; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-2px; background:var(--sw); }
+
+  #poll { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+  #poll li { display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; }
+  #poll li.lead { border-color:#facc15; background:#fefce8; }
+  .pdate { font-weight:600; text-transform:capitalize; }
+  .pmeta { font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+  .bar { grid-column:1/-1; height:6px; background:#f3f4f6; border-radius:3px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--accent); transition:width .2s; }
+  .vote.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .empty { color:var(--muted); font-style:italic; }
+
+  #status { position:fixed; bottom:12px; right:12px; background:#111827; color:#fff; padding:6px 12px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .3s; pointer-events:none; }
+  #status.show { opacity:.9; }
+  dialog { border:none; border-radius:14px; padding:20px; max-width:340px; width:90%; }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
+  dialog input { width:100%; padding:8px; font:inherit; border:1px solid #d1d5db; border-radius:8px; margin:8px 0; }
+  .existing { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .demo { background:#fef3c7; color:#92400e; font-size:12px; padding:6px 10px; border-radius:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎉 EVG — on choisit les dates</h1>
+  <div id="who"></div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="toolbar">
+      <div class="modes">
+        <button data-mode="proposed" class="active">✅ Je propose</button>
+        <button data-mode="unavailable">⛔ Pas dispo</button>
+      </div>
+      <div>
+        <button id="prev" aria-label="Mois précédent">‹</button>
+        <button id="todayBtn">Aujourd'hui</button>
+        <button id="next" aria-label="Mois suivant">›</button>
+      </div>
+    </div>
+    <p class="hint">Clique ou glisse sur les jours pour les marquer. Re-cliquer sur un jour déjà marqué l'enlève.</p>
+    <div id="months"></div>
+    <div class="legend">
+      <span style="--sw:#86efac">Proposé (+ foncé = + de monde)</span>
+      <span style="--sw:repeating-linear-gradient(45deg,#fee2e2 0 3px,#fecaca 3px 6px)">Quelqu'un n'est pas dispo</span>
+      <span style="--sw:#fff;box-shadow:inset 0 0 0 2px #16a34a">Bordure = ton choix</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>🗳️ Sondage</h2>
+    <p class="hint">Les dates proposées par au moins une personne, sauf celles où quelqu'un n'est pas dispo. Vote pour tes préférées (plusieurs votes possibles).</p>
+    <ol id="poll"></ol>
+  </section>
+</main>
+
+<div id="status"></div>
+
+<dialog id="nameDlg">
+  <form method="dialog" id="nameForm">
+    <h2>Qui es-tu ?</h2>
+    <div class="existing" id="existing"></div>
+    <input id="nameInput" placeholder="Ton prénom" maxlength="20" required autocomplete="off">
+    <button type="submit">C'est parti</button>
+  </form>
+</dialog>
+
+<script>
+// ====== CONFIG ======
+// URL de ta Firebase Realtime Database (laisser vide = mode démo, données en local dans le navigateur)
+const DB_URL = "https://calendar-picker-a6aff-default-rtdb.europe-west1.firebasedatabase.app".replace(/\/+$/, "");   // ex: "https://evg-dates-default-rtdb.europe-west1.firebasedatabase.app"
+const ROOM   = "evg"; // nom du "salon" dans la base
+// ====================
+
+const $ = s => document.querySelector(s);
+const PALETTE = ['#4f46e5','#db2777','#ea580c','#0891b2','#7c3aed','#059669','#ca8a04','#be123c'];
+const keyOf = n => n.trim().replace(/[.#$\[\]\/]/g, '_');
+const pad = n => String(n).padStart(2, '0');
+const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const now = new Date();
+const TODAY = iso(now.getFullYear(), now.getMonth(), now.getDate());
+
+let me = localStorage.getItem('evg-me');
+let users = {};       // key -> {name, proposed:{date:true}, unavailable:{}, votes:{}}
+let mode = 'proposed';
+let offset = 0;       // décalage en mois
+let drag = null;
+let saveTimer = null, saving = false;
+
+function norm(u) {
+  return { name: u.name, proposed: u.proposed || {}, unavailable: u.unavailable || {}, votes: u.votes || {} };
+}
+function colorOf(name) {
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+const myUser = () => me && users[keyOf(me)];
+
+// ---------- Stockage ----------
+async function loadAll() {
+  if (!DB_URL) return JSON.parse(localStorage.getItem('evg-demo') || '{}');
+  const r = await fetch(`${DB_URL}/${ROOM}/users.json`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()) || {};
+}
+async function saveMine() {
+  const u = myUser(); if (!u) return;
+  if (!DB_URL) {
+    const all = JSON.parse(localStorage.getItem('evg-demo') || '{}');
+    all[keyOf(me)] = u; localStorage.setItem('evg-demo', JSON.stringify(all)); return;
+  }
+  const r = await fetch(`${DB_URL}/${ROOM}/users/${encodeURIComponent(keyOf(me))}.json`, { method: 'PUT', body: JSON.stringify(u) });
+  if (!r.ok) throw new Error(r.status);
+}
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    saveTimer = null; saving = true;
+    try { await saveMine(); flash('Enregistré ✓'); }
+    catch (e) { flash('⚠️ Erreur de sauvegarde'); }
+    saving = false;
+  }, 400);
+}
+async function refresh() {
+  if (drag) return;
+  try {
+    const data = await loadAll();
+    const mine = myUser();
+    const busy = saveTimer || saving;
+    users = {};
+    for (const [k, u] of Object.entries(data)) if (u && u.name) users[k] = norm(u);
+    if (me && busy && mine) users[keyOf(me)] = mine;          // ne pas écraser une modif en cours
+    if (me && !users[keyOf(me)]) users[keyOf(me)] = norm({ name: me });
+    render();
+  } catch (e) { flash('⚠️ Impossible de charger les données'); }
+}
+
+// ---------- Logique ----------
+function setDay(date, kind, add) {
+  const u = myUser(); const other = kind === 'proposed' ? 'unavailable' : 'proposed';
+  if (add) { u[kind][date] = true; delete u[other][date]; }
+  else delete u[kind][date];
+}
+function dayInfo(date) {
+  const all = Object.values(users);
+  return {
+    prop: all.filter(u => u.proposed[date]),
+    unav: all.filter(u => u.unavailable[date]),
+  };
+}
+function candidates() {
+  const all = Object.values(users);
+  const blocked = new Set(all.flatMap(u => Object.keys(u.unavailable)));
+  const byDate = {};
+  for (const u of all) for (const d of Object.keys(u.proposed))
+    if (!blocked.has(d) && d >= TODAY) (byDate[d] ??= []).push(u.name);
+  return Object.entries(byDate)
+    .map(([date, by]) => ({ date, by, voters: all.filter(u => u.votes[date]).map(u => u.name) }))
+    .sort((a, b) => b.voters.length - a.voters.length || a.date.localeCompare(b.date));
+}
+
+// ---------- Rendu ----------
+const chip = name => `<span class="chip" style="background:${colorOf(name)}">${esc(name)}</span>`;
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+function render() { renderWho(); renderMonths(); renderPoll(); }
+
+function renderWho() {
+  const others = Object.values(users).map(u => u.name).filter(n => n !== me);
+  $('#who').innerHTML =
+    (DB_URL ? '' : '<span class="demo">Mode démo (données locales)</span>') +
+    (me ? `Toi : ${chip(me)} <button class="link" id="changeMe">changer</button>` : '') +
+    (others.length ? ` · Aussi là : ${others.map(chip).join(' ')}` : '');
+  $('#changeMe')?.addEventListener('click', askName);
+}
+
+function renderMonths() {
+  const el = $('#months'); el.innerHTML = '';
+  const mine = myUser();
+  for (let i = 0; i < 2; i++) {
+    const first = new Date(now.getFullYear(), now.getMonth() + offset + i, 1);
+    const y = first.getFullYear(), m = first.getMonth();
+    const box = document.createElement('div'); box.className = 'month';
+    let html = `<h3>${first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</h3><div class="grid">`;
+    html += ['L','M','M','J','V','S','D'].map(w => `<div class="wd">${w}</div>`).join('');
+    html += '<div></div>'.repeat((first.getDay() + 6) % 7);
+    const n = new Date(y, m + 1, 0).getDate();
+    for (let d = 1; d <= n; d++) {
+      const date = iso(y, m, d);
+      const wd = new Date(y, m, d).getDay();
+      const { prop, unav } = dayInfo(date);
+      const cls = ['day'];
+      if (wd === 0 || wd === 6 || wd === 5) cls.push('weekend');
+      if (date < TODAY) cls.push('past');
+      if (date === TODAY) cls.push('today');
+      if (unav.length) cls.push('blocked');
+      else if (prop.length) cls.push('p' + Math.min(prop.length, 3));
+      if (mine?.proposed[date]) cls.push('mine-p');
+      if (mine?.unavailable[date]) cls.push('mine-u');
+      const title = [prop.length && 'Proposé : ' + prop.map(u => u.name).join(', '),
+                     unav.length && 'Pas dispo : ' + unav.map(u => u.name).join(', ')].filter(Boolean).join(' · ');
+      const dots = prop.map(u => `<span class="dot" style="background:${colorOf(u.name)}">${esc(u.name[0].toUpperCase())}</span>`).join('')
+                 + unav.map(u => `<span class="dot no">${esc(u.name[0].toUpperCase())}</span>`).join('');
+      html += `<div class="${cls.join(' ')}" data-date="${date}" title="${esc(title)}"><span class="num">${d}</span><div class="dots">${dots}</div></div>`;
+    }
+    box.innerHTML = html + '</div>';
+    el.appendChild(box);
+  }
+}
+
+function renderPoll() {
+  const list = candidates();
+  const ol = $('#poll');
+  if (!list.length) { ol.innerHTML = '<li class="empty">Aucune date candidate pour l\'instant — proposez des jours dans le calendrier !</li>'; return; }
+  const max = Math.max(1, ...list.map(c => c.voters.length));
+  const nbUsers = Math.max(1, Object.keys(users).length);
+  ol.innerHTML = list.map((c, i) => {
+    const label = new Date(c.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const voted = myUser()?.votes[c.date];
+    const lead = i === 0 && c.voters.length > 0;
+    return `<li class="${lead ? 'lead' : ''}">
+      <div>
+        <div class="pdate">${lead ? '🏆 ' : ''}${label}</div>
+        <div class="pmeta">Proposé par ${c.by.map(chip).join(' ')}
+          ${c.voters.length ? ' · Votes : ' + c.voters.map(chip).join(' ') : ''}</div>
+      </div>
+      <button class="vote ${voted ? 'on' : ''}" data-vote="${c.date}">${voted ? '✓ Voté' : 'Voter'} (${c.voters.length})</button>
+      <div class="bar"><div style="width:${c.voters.length / nbUsers * 100}%"></div></div>
+    </li>`;
+  }).join('');
+}
+
+function flash(msg) {
+  const s = $('#status'); s.textContent = msg; s.classList.add('show');
+  clearTimeout(flash.t); flash.t = setTimeout(() => s.classList.remove('show'), 1500);
+}
+
+// ---------- Interactions ----------
+document.querySelectorAll('.modes button').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('.modes button').forEach(x => x.classList.toggle('active', x === b));
+}));
+$('#prev').onclick = () => { offset--; renderMonths(); };
+$('#next').onclick = () => { offset++; renderMonths(); };
+$('#todayBtn').onclick = () => { offset = 0; renderMonths(); };
+
+function applyTo(cell) {
+  const date = cell?.dataset.date;
+  if (!date || date < TODAY || drag.seen.has(date)) return;
+  drag.seen.add(date);
+  setDay(date, mode, drag.add);
+  renderMonths();
+}
+$('#months').addEventListener('pointerdown', e => {
+  const cell = e.target.closest('.day');
+  if (!cell || cell.dataset.date < TODAY) return;
+  if (!me) return askName();
+  e.preventDefault();
+  drag = { add: !myUser()[mode][cell.dataset.date], seen: new Set() };
+  applyTo(cell);
+});
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  applyTo(document.elementFromPoint(e.clientX, e.clientY)?.closest('.day'));
+});
+window.addEventListener('pointerup', () => {
+  if (!drag) return;
+  drag = null; render(); scheduleSave();
+});
+
+$('#poll').addEventListener('click', e => {
+  const b = e.target.closest('[data-vote]'); if (!b) return;
+  if (!me) return askName();
+  const v = myUser().votes, d = b.dataset.vote;
+  if (v[d]) delete v[d]; else v[d] = true;
+  render(); scheduleSave();
+});
+
+function askName() {
+  const names = Object.values(users).map(u => u.name);
+  $('#existing').innerHTML = names.length
+    ? 'Déjà là : ' + names.map(n => `<button type="button" data-name="${esc(n)}">${esc(n)}</button>`).join('')
+    : '';
+  $('#nameInput').value = me || '';
+  $('#nameDlg').showModal();
+}
+$('#existing').addEventListener('click', e => {
+  const n = e.target.dataset.name; if (!n) return;
+  $('#nameInput').value = n; $('#nameForm').requestSubmit();
+});
+$('#nameForm').addEventListener('submit', () => {
+  const n = $('#nameInput').value.trim(); if (!n) return;
+  me = n; localStorage.setItem('evg-me', me);
+  if (!users[keyOf(me)]) { users[keyOf(me)] = norm({ name: me }); scheduleSave(); }
+  render();
+});
+
+// ---------- Démarrage ----------
+refresh().then(() => { if (!me) askName(); });
+setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+window.addEventListener('focus', refresh);
+</script>
+</body>
+</html>
