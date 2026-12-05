@@ -51,7 +51,9 @@
   #poll { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
   #poll li { display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; }
   #poll li.lead { border-color:#facc15; background:#fefce8; }
-  .pdate { font-weight:600; text-transform:capitalize; }
+  .pdate { font-weight:600; }
+  .pdate::first-letter { text-transform:uppercase; }
+  .ndays { font-weight:400; color:var(--muted); font-size:13px; }
   .pmeta { font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
   .bar { grid-column:1/-1; height:6px; background:#f3f4f6; border-radius:3px; overflow:hidden; }
   .bar > div { height:100%; background:var(--accent); transition:width .2s; }
@@ -97,7 +99,7 @@
 
   <section class="card">
     <h2>🗳️ Sondage</h2>
-    <p class="hint">Les dates proposées par au moins une personne, sauf celles où quelqu'un n'est pas dispo. Vote pour tes préférées (plusieurs votes possibles).</p>
+    <p class="hint">Les jours proposés par au moins une personne, sauf ceux où quelqu'un n'est pas dispo. Les jours consécutifs sont regroupés en un seul créneau. Vote pour tes préférés (plusieurs votes possibles).</p>
     <ol id="poll"></ol>
   </section>
 </main>
@@ -196,15 +198,33 @@ function dayInfo(date) {
     unav: all.filter(u => u.unavailable[date]),
   };
 }
+const addDays = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return iso(x.getFullYear(), x.getMonth(), x.getDate()); };
+
+// Créneaux = jours candidats (proposés par qqn, bloqués par personne) consécutifs fusionnés
 function candidates() {
   const all = Object.values(users);
   const blocked = new Set(all.flatMap(u => Object.keys(u.unavailable)));
-  const byDate = {};
-  for (const u of all) for (const d of Object.keys(u.proposed))
-    if (!blocked.has(d) && d >= TODAY) (byDate[d] ??= []).push(u.name);
-  return Object.entries(byDate)
-    .map(([date, by]) => ({ date, by, voters: all.filter(u => u.votes[date]).map(u => u.name) }))
-    .sort((a, b) => b.voters.length - a.voters.length || a.date.localeCompare(b.date));
+  const dates = [...new Set(all.flatMap(u => Object.keys(u.proposed)))]
+    .filter(d => !blocked.has(d) && d >= TODAY).sort();
+  const slots = [];
+  for (const d of dates) {
+    const last = slots.at(-1);
+    if (last && addDays(last.at(-1), 1) === d) last.push(d); else slots.push([d]);
+  }
+  return slots.map(days => ({
+    days, start: days[0], end: days.at(-1),
+    by: all.filter(u => days.some(d => u.proposed[d])).map(u => u.name),
+    voters: all.filter(u => days.some(d => u.votes[d])).map(u => u.name),
+  })).sort((a, b) => b.voters.length - a.voters.length || a.start.localeCompare(b.start));
+}
+
+function slotLabel(s) {
+  const f = (d, o) => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', ...o });
+  const full = { month: 'long', year: 'numeric' };
+  if (s.days.length === 1) return f(s.start, full);
+  const startOpts = s.start.slice(0, 4) !== s.end.slice(0, 4) ? full
+                  : s.start.slice(0, 7) !== s.end.slice(0, 7) ? { month: 'long' } : {};
+  return `Du ${f(s.start, startOpts)} au ${f(s.end, full)} <span class="ndays">· ${s.days.length} jours</span>`;
 }
 
 // ---------- Rendu ----------
@@ -260,19 +280,18 @@ function renderPoll() {
   const list = candidates();
   const ol = $('#poll');
   if (!list.length) { ol.innerHTML = '<li class="empty">Aucune date candidate pour l\'instant — proposez des jours dans le calendrier !</li>'; return; }
-  const max = Math.max(1, ...list.map(c => c.voters.length));
   const nbUsers = Math.max(1, Object.keys(users).length);
+  const mine = myUser();
   ol.innerHTML = list.map((c, i) => {
-    const label = new Date(c.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const voted = myUser()?.votes[c.date];
+    const voted = mine && c.days.some(d => mine.votes[d]);
     const lead = i === 0 && c.voters.length > 0;
     return `<li class="${lead ? 'lead' : ''}">
       <div>
-        <div class="pdate">${lead ? '🏆 ' : ''}${label}</div>
+        <div class="pdate">${lead ? '🏆 ' : ''}${slotLabel(c)}</div>
         <div class="pmeta">Proposé par ${c.by.map(chip).join(' ')}
           ${c.voters.length ? ' · Votes : ' + c.voters.map(chip).join(' ') : ''}</div>
       </div>
-      <button class="vote ${voted ? 'on' : ''}" data-vote="${c.date}">${voted ? '✓ Voté' : 'Voter'} (${c.voters.length})</button>
+      <button class="vote ${voted ? 'on' : ''}" data-vote="${c.days.join(',')}">${voted ? '✓ Voté' : 'Voter'} (${c.voters.length})</button>
       <div class="bar"><div style="width:${c.voters.length / nbUsers * 100}%"></div></div>
     </li>`;
   }).join('');
@@ -319,8 +338,9 @@ window.addEventListener('pointerup', () => {
 $('#poll').addEventListener('click', e => {
   const b = e.target.closest('[data-vote]'); if (!b) return;
   if (!me) return askName();
-  const v = myUser().votes, d = b.dataset.vote;
-  if (v[d]) delete v[d]; else v[d] = true;
+  const v = myUser().votes, days = b.dataset.vote.split(',');
+  const on = days.some(d => v[d]);
+  for (const d of days) { if (on) delete v[d]; else v[d] = true; }
   render(); scheduleSave();
 });
 
