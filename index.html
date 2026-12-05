@@ -87,6 +87,7 @@
   .clinks { display:flex; flex-wrap:wrap; gap:6px; }
   .clinks a { font-size:13px; text-decoration:none; color:var(--text); border:1px solid #e5e7eb; border-radius:999px; padding:4px 10px; background:#fff; }
   .clinks a:hover { background:#f3f4f6; }
+  .clinks .sub { align-self:center; font-size:13px; }
   .cextra { font-size:13px; display:grid; gap:4px; }
 
   #status { position:fixed; bottom:12px; right:12px; background:#111827; color:#fff; padding:6px 12px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .3s; pointer-events:none; }
@@ -392,13 +393,33 @@ function airportOf(c) {
   const code = METRO[best.code] || best.code;
   return { code, km: best.km, sky: SKY_METRO[code] || code.toLowerCase() };
 }
+// Nom anglais de la ville (les URL de RA / Shotgun l'utilisent : "lisbon", pas "lisbonne")
+function nameEnOf(c) {
+  const id = String(c.id || '').replace(/^c/, '');
+  if (!/^\d+$/.test(id)) return null;
+  const e = cached(`en|${id}`, () => fetchJSON(`https://geocoding-api.open-meteo.com/v1/get?id=${id}&language=en`).then(j => j.name));
+  return e.st === 'ok' ? e.data : null;
+}
+function electroHtml(c) {
+  const en = nameEnOf(c) || c.name;
+  const base = en.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const raSlug = base.replace(/[^a-z0-9]/g, '');                               // ex : "krakow", "telaviv"
+  const sgSlug = base.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');      // ex : "new-york"
+  const cc = (c.cc || '').toLowerCase(), raCc = cc === 'gb' ? 'uk' : cc;
+  const a = (href, label, title) => `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(title)}">${label}</a>`;
+  return '<span class="sub">🎧 Électro :</span>' + [
+    a(`https://ra.co/events/${raCc}/${raSlug}`, 'Soirées · RA', 'Agenda Resident Advisor de la ville (choisis les dates sur la page)'),
+    a(`https://ra.co/clubs/${raCc}/${raSlug}`, 'Clubs · RA', 'Liste des clubs sur Resident Advisor'),
+    a(`https://shotgun.live/fr/concerts/${sgSlug}/dance`, 'Shotgun', 'Soirées électro / dance sur Shotgun'),
+    a(`https://www.google.com/search?${new URLSearchParams({ q: `best techno house clubs ${en}` })}`, '🔎 Google', 'Si la ville n\'a pas de page RA / Shotgun'),
+  ].join('');
+}
 function linksHtml(c, slot) {
   const place = [c.name, c.country].filter(Boolean).join(', ');
   const a = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
   const qs = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null)).toString();
   const ci = slot?.start, co = slot && checkoutOf(slot);
   const ap = airportOf(c), yymmdd = d => d.slice(2).replace(/-/g, '');
-  const when = slot ? new Date(slot.start + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
   return [
     ...(ap ? [
       a(`https://www.kayak.fr/flights/${HOME.kayak}-${ap.code}${slot ? `/${ci}/${co}/${NB_PEOPLE}adults` : ''}?sort=bestflight_a`, '✈️ Kayak'),
@@ -406,7 +427,6 @@ function linksHtml(c, slot) {
     ] : []),
     a(`https://www.airbnb.fr/s/${encodeURIComponent(place)}/homes?${qs({ checkin: ci, checkout: co, adults: NB_PEOPLE })}`, '🏠 Airbnb'),
     a(`https://www.booking.com/searchresults.fr.html?${qs({ ss: place, checkin: ci, checkout: co, group_adults: NB_PEOPLE, no_rooms: 1, group_children: 0 })}`, '🏨 Booking'),
-    a(`https://www.google.com/search?${qs({ q: `événements soirées concerts ${c.name} ${when}`.trim() })}`, '🎉 Événements'),
   ].join('');
 }
 
@@ -556,6 +576,7 @@ function cityCard(c, lead, slot, mine, nb) {
     <div class="bar"><div style="width:${c.voters.length / nb * 100}%"></div></div>
     <div class="cinfo">${distanceHtml(c)}${slot ? climateHtml(c, slot) + holidaysHtml(c, slot) : ''}</div>
     <div class="clinks">${linksHtml(c, slot)}</div>
+    <div class="clinks">${electroHtml(c)}</div>
     <div class="cextra">
       <div>💶 Logement : ${priceHtml}</div>
       <div>📝 ${c.notes ? esc(c.notes) : '<span class="sub">Pas de notes</span>'} <button class="link" data-cnote="${c.id}">${c.notes ? 'modifier' : 'ajouter une note'}</button></div>
